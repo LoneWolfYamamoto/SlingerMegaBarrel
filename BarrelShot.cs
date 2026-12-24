@@ -32,6 +32,9 @@ namespace SlingerMegaBarrel
     internal sealed class BarrelShot
     {
         public const double LongestFlight = 2.5;         // seconds; the game's shots fly 40 m in 0.8 to 1.4 s
+        private const double LongestFrame = 0.1;         // a frame counts for no more than this: the shot hardly moves while the game hangs
+        private const double LongestTurn = 1 / 30.0;     // the barrel turns on by no more than this in a frame: a sudden turn could bring it to the shot
+        private const double LongestWait = 10.0;         // seconds by the clock, whatever the frames were like
         private const double LatestStart = 0.25;         // seconds after the shot; the next barrel shot comes after 0.4 s or later
         private const double LongestSetup = 1.0;
         private const int SetupFrames = 12, WatchFrames = 5;
@@ -50,6 +53,7 @@ namespace SlingerMegaBarrel
         private readonly IShotHost _host;
         private readonly long _hunter;
         private readonly double _firedAt;
+        private double _frameAt, _inFlight;              // seconds since the shot, without the time the game hung
         private readonly Flight _path;
         private Vector3 _direction;
         private double _seenAt;                          // when the shot was read last
@@ -59,7 +63,7 @@ namespace SlingerMegaBarrel
         private string _endText;
         private Vector3 _end;
         private int _frames;                             // OnUpdate calls in this step
-        private double _stepAt, _flySince;
+        private double _stepAt, _turning;
         private bool _secondWay;
         private float _nearest = float.MaxValue;         // the smallest distance between the shot and the barrel, for the log
 
@@ -71,13 +75,16 @@ namespace SlingerMegaBarrel
             Stone = stone;
             _path = new Flight(start);
             _direction = direction;
-            _firedAt = _seenAt = _stepAt = firedAt;
+            _firedAt = _seenAt = _stepAt = _frameAt = firedAt;
         }
 
         // once per frame
         public void Frame(double now, Vector3 hunterAt)
         {
             if (Step == Step.Done) return;
+            _inFlight += Math.Clamp(now - _frameAt, 0.0, LongestFrame);
+            _turning += Math.Clamp(now - _frameAt, 0.0, LongestTurn);
+            _frameAt = now;
             Follow(now);
             _frames++;
             switch (Step)
@@ -102,13 +109,15 @@ namespace SlingerMegaBarrel
             Finish(Outcome.Removed, why);
         }
 
+        private bool TooLong(double now) => _inFlight > LongestFlight || now - _firedAt > LongestWait;
+
         // ---------- the shot ----------
         // Reads where the shot is, until it ended. The game may free it and use its memory again, for example for the next shot; then its
         // distance counter falls or its place jumps, and it counts as ended at its last place.
         private void Follow(double now)
         {
             if (_ended) return;
-            if (now - _firedAt > LongestFlight) { End(Barrel != 0 ? _path.BarrelMiddle(_direction) : _path.Last, FuseNote.RanOut, $"it flew longer than {LongestFlight} s"); return; }
+            if (TooLong(now)) { End(Barrel != 0 ? _path.BarrelMiddle(_direction) : _path.Last, FuseNote.RanOut, "it flew too long"); return; }
             double passed = Math.Max(0.0, now - _seenAt);
             bool there = Game.ReadStone(Stone, _hunter, out var s);
             if (there && (s.Flown < _flown - 1f || Vector3.Distance(s.At, _path.Last) > passed * FastestShot + 500.0))
@@ -159,7 +168,7 @@ namespace SlingerMegaBarrel
             if (!_host.HasBomb(out string none)) { Finish(Outcome.NoBomb, none); return; }
             if (Game.WhyNotNow() is { } busy)
             {
-                if (now - _firedAt > LongestFlight) Fail(busy);
+                if (TooLong(now)) Fail(busy);
                 return;
             }
             long b = Game.Create(_hunter, hunterAt, _direction, out string why);
@@ -184,7 +193,7 @@ namespace SlingerMegaBarrel
             }
             if (!Game.Protect(Barrel)) { Game.Remove(Barrel); Fail("the barrel could not be protected"); return; }
             _host.Log($"#{Number} barrel ready after {_frames} frames, {Ms(now - _stepAt)}");
-            _flySince = now;
+            _turning = 0;
             Next(Step.Fly, now);                         // the first move is in the next frame
         }
 
@@ -213,7 +222,7 @@ namespace SlingerMegaBarrel
             if (!StillThere("in the air") || !PayWhenFar(hunterAt)) return;
             if (_ended) { MoveToEnd(now); return; }
             var middle = _path.BarrelMiddle(_path.Heading(_direction));
-            var turn = Flight.Tumble(_direction, now - _flySince);
+            var turn = Flight.Tumble(_direction, _turning);
             if (!Game.Move(Barrel, Flight.FootOf(middle, turn), turn)) { Fail("the barrel could not be moved"); return; }
             float gap = Vector3.Distance(middle, _path.Last);
             _nearest = Math.Min(_nearest, gap);

@@ -1,4 +1,4 @@
-// SlingerMegaBarrel 1.0.0 - Slinger Mega Barrel Bomb.
+// SlingerMegaBarrel 1.0.1 - Slinger Mega Barrel Bomb.
 //
 // Shoots a Mega Barrel Bomb with the slinger. A key (Delete) loads the slinger; then every aimed slinger shot of the main player carries
 // a barrel. The game's own shot does the flying, the homing and the hit. The mod lets the game make one real Mega Barrel Bomb for it,
@@ -44,7 +44,7 @@ namespace SlingerMegaBarrel
     {
         public string Name => "SlingerMegaBarrel";
         public string Author => "LoneWolfYamamoto";
-        private const string Ver = "1.0.0";
+        private const string Ver = "1.0.1";
         private const string Tag = "[SlingerMegaBarrel] ";
 
         private Config _config;

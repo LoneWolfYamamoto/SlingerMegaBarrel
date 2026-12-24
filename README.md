@@ -1,4 +1,4 @@
-# Slinger Mega Barrel Bomb (SlingerMegaBarrel) 1.0.0
+# Slinger Mega Barrel Bomb (SlingerMegaBarrel) 1.0.1
 
 Shoots a Mega Barrel Bomb with your slinger: press Delete to load it, aim and shoot, and it blows up where the shot hits.
 
